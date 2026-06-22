@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bélgica: Crecimiento Poblacional | Simulación con Ecuaciones Diferenciales</title>
+  <meta name="description" content="Visualización interactiva del crecimiento poblacional de Bélgica usando modelos de Malthus y logístico con ecuaciones diferenciales."/>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- Leaflet.js (real interactive map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    #leaflet-map { width:100%; height:480px; border-radius:12px; z-index:1; }
+    .leaflet-container { font-family:'Inter',sans-serif; }
+    .leaflet-popup-content-wrapper { border-radius:12px !important; box-shadow:0 4px 24px rgba(26,35,64,.14) !important; }
+    .leaflet-popup-content { margin:14px 16px !important; }
+    .person-marker {
+      animation: float-person 3s ease-in-out infinite;
+      display:block;
+    }
+    @keyframes float-person {
+      0%,100% { transform:translateY(0); }
+      50%      { transform:translateY(-7px); }
+    }
+  </style>
+  <!-- MathJax for equations -->
+  <script>
+    window.MathJax = {
+      tex: { inlineMath:[['$','$'],['\\(','\\)']], displayMath:[['$$','$$'],['\\[','\\]']] },
+      svg: { fontCache:'global' },
+      startup: { ready() { MathJax.startup.defaultReady(); } }
+    };
+  </script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+
+<!-- ══ HEADER ══════════════════════════════════════════════ -->
+<header>
+  <div class="header-brand">
+    <span class="flag">🇧🇪</span>
+    <div>
+      <h1>Bélgica · Crecimiento Poblacional</h1>
+      <p>Simulación con Ecuaciones Diferenciales</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="active" role="tab" onclick="showTab('mapa')"      id="tab-mapa">🗺️ Mapa Interactivo</button>
+    <button role="tab"               onclick="showTab('graficas')"   id="tab-graficas">📊 Gráficas</button>
+    <button role="tab"               onclick="showTab('ecuaciones')" id="tab-ecuaciones">📐 Modelos & Ecuaciones</button>
+    <button role="tab"               onclick="showTab('historia')"   id="tab-historia">📜 Historia</button>
+  </nav>
+</header>
+
+<!-- ══ HERO ═════════════════════════════════════════════════ -->
+<section class="hero" id="hero-section">
+  <div class="hero-text">
+    <h2>Población de Bélgica a través del tiempo</h2>
+    <p>Explora el crecimiento demográfico con modelos matemáticos precisos. Selecciona ciudades en el mapa, compara proyecciones y entiende las ecuaciones diferenciales que modelan la dinámica poblacional.</p>
+  </div>
+  <div class="hero-stats">
+    <div class="stat-card">
+      <div class="value" id="stat-pop">11.75M</div>
+      <div class="label">Población 2023</div>
+    </div>
+    <div class="stat-card">
+      <div class="value">30,528</div>
+      <div class="label">Km² de área</div>
+    </div>
+    <div class="stat-card">
+      <div class="value">+0.58%</div>
+      <div class="label">Tasa de crecimiento</div>
+    </div>
+    <div class="stat-card">
+      <div class="value">376</div>
+      <div class="label">Hab/km²</div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     TAB 1: MAPA INTERACTIVO
+══════════════════════════════════════════════════════════════ -->
+<section id="panel-mapa" class="tab-panel active">
+  <div class="map-section">
+
+    <!-- Map -->
+    <div class="map-container">
+      <h3>🗺️ Mapa de Bélgica <span style="font-family:Inter;font-size:.78rem;font-weight:400;color:var(--text-muted);">— haz clic en un marcador de ciudad</span></h3>
+      <div id="leaflet-map"></div>
+
+      <div class="map-legend" style="margin-top:14px;">
+        <div class="legend-item">
+          <div class="legend-dot" style="background:rgba(61,90,241,.15); border:2px dashed #3d5af1;"></div>
+          <span>Frontera de Bélgica</span>
+        </div>
+        <div class="legend-item">
+          <div style="font-size:1.1rem; line-height:1;">📍</div>
+          <span>Ciudad (clic para detalles)</span>
+        </div>
+        <div class="legend-item">
+          <div style="font-size:1.1rem; line-height:1;">🟡</div>
+          <span>Ciudad seleccionada</span>
+        </div>
+        <div class="legend-item">
+          <div style="font-size:1rem; line-height:1;">🧍</div>
+          <span>Población animada</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- City Info Panel -->
+    <div class="city-panel">
+      <div style="font-size:.72rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em; padding:4px 0;">Panel de Ciudad</div>
+      <div id="city-info-panel">
+        <div class="select-prompt">
+          <span class="icon">🗺️</span>
+          <p>Haz clic en una <strong>ciudad</strong> del mapa para ver su crecimiento poblacional detallado.</p>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /map-section -->
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     TAB 2: GRÁFICAS
+══════════════════════════════════════════════════════════════ -->
+<section id="panel-graficas" class="tab-panel">
+
+  <div class="story-banner">
+    <span class="story-icon">📈</span>
+    <div>
+      <h3 id="story-title">Bélgica: de 8.6 millones a más de 12 millones</h3>
+      <p id="story-desc">Desde 1950, Bélgica ha experimentado un crecimiento sostenido impulsado por inmigración, mejoras en salud y políticas de natalidad. Selecciona una ciudad en el mapa para comparar su evolución particular.</p>
+    </div>
+  </div>
+
+  <div class="charts-section">
+    <h2>Análisis de Crecimiento Poblacional</h2>
+    <p class="subtitle">Datos históricos + proyecciones con modelos de Malthus y Logístico</p>
+
+    <!-- Model selector for main chart -->
+    <div class="model-selector">
+      <button class="model-btn active" id="btn-national" onclick="switchToNational()">🇧🇪 Nacional</button>
+      <button class="model-btn" id="btn-selected-city" style="display:none;" onclick="showSelectedCity()">🏙️ Ciudad seleccionada</button>
+    </div>
+
+    <div class="charts-grid">
+
+      <!-- Main growth chart (wide) -->
+      <div class="chart-card wide">
+        <h4>Evolución Poblacional y Proyecciones</h4>
+        <p class="chart-desc">Datos históricos (línea sólida) y proyecciones Malthus vs. Logístico (líneas punteadas) hasta 2050.</p>
+        <canvas id="chartPopulation" height="90"></canvas>
+      </div>
+
+      <!-- Growth rate -->
+      <div class="chart-card">
+        <h4>Tasa de Crecimiento Anual (%)</h4>
+        <p class="chart-desc">Variación porcentual entre períodos censales. Verde = crecimiento, rojo = decrecimiento.</p>
+        <canvas id="chartGrowthRate" height="200"></canvas>
+      </div>
+
+      <!-- City comparison -->
+      <div class="chart-card">
+        <h4>Distribución por Ciudades (2023)</h4>
+        <p class="chart-desc">Proporción poblacional de las principales ciudades belgas.</p>
+        <canvas id="chartComparison" height="200"></canvas>
+      </div>
+
+      <!-- Phase portrait (wide) -->
+      <div class="chart-card wide">
+        <h4>Retrato de Fase — dP/dt vs P</h4>
+        <p class="chart-desc">Velocidad de cambio poblacional en función del tamaño de la población (diagrama de fase del modelo diferencial).</p>
+        <div class="model-selector" style="margin-bottom:12px;">
+          <button class="model-btn active" id="phase-malthus" onclick="switchPhaseModel('malthus')">Malthus</button>
+          <button class="model-btn" id="phase-logistic" onclick="switchPhaseModel('logistic')">Logístico</button>
+        </div>
+        <canvas id="chartPhase" height="90"></canvas>
+      </div>
+
+    </div><!-- /charts-grid -->
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     TAB 3: MODELOS & ECUACIONES
+══════════════════════════════════════════════════════════════ -->
+<section id="panel-ecuaciones" class="tab-panel">
+  <div class="equations-section">
+    <h2>📐 Modelos Matemáticos de Crecimiento Poblacional</h2>
+
+    <div class="eq-cards">
+
+      <!-- Malthus -->
+      <div class="eq-card">
+        <h3>
+          Modelo de Malthus
+          <span class="eq-badge malthus">Exponencial</span>
+        </h3>
+        <p>Propuesto por Thomas Robert Malthus en 1798. Asume que la tasa de crecimiento es proporcional al tamaño actual de la población. Válido cuando los recursos son ilimitados o en períodos cortos.</p>
+
+        <div class="eq-box">
+          <span class="eq-title">Ecuación diferencial</span>
+          <span class="eq-symbol">dP</span>/<span class="eq-symbol">dt</span>
+          &nbsp;=&nbsp;
+          <span class="eq-var">r</span> · <span class="eq-var">P</span>(<span class="eq-var">t</span>)
+        </div>
+
+        <div class="eq-box">
+          <span class="eq-title">Solución analítica</span>
+          <span class="eq-var">P</span>(<span class="eq-var">t</span>)
+          &nbsp;=&nbsp;
+          <span class="eq-var">P₀</span>
+          · e<sup><span class="eq-const">r</span>·<span class="eq-var">t</span></sup>
+        </div>
+
+        <div class="eq-box">
+          <span class="eq-title">Formulación matemática (MathJax)</span>
+          $$\frac{dP}{dt} = rP \quad \Rightarrow \quad P(t) = P_0 \, e^{rt}$$
+        </div>
+
+        <table class="params-table">
+          <thead><tr><th>Parámetro</th><th>Símbolo</th><th>Descripción</th></tr></thead>
+          <tbody>
+            <tr><td>Población</td><td>P(t)</td><td>Población en el tiempo t</td></tr>
+            <tr><td>Población inicial</td><td>P₀</td><td>Población en t=0</td></tr>
+            <tr><td>Tasa de crecimiento</td><td>r</td><td>r = tasa_natalidad − tasa_mortalidad</td></tr>
+            <tr><td>Tiempo</td><td>t</td><td>Tiempo transcurrido (años)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Logístico -->
+      <div class="eq-card">
+        <h3>
+          Modelo Logístico
+          <span class="eq-badge logistic">Con capacidad de carga</span>
+        </h3>
+        <p>Desarrollado por Pierre-François Verhulst (1838). Corrige el modelo de Malthus incorporando la capacidad de carga K del ambiente. Más realista para poblaciones con recursos limitados.</p>
+
+        <div class="eq-box">
+          <span class="eq-title">Ecuación diferencial</span>
+          <span class="eq-symbol">dP</span>/<span class="eq-symbol">dt</span>
+          &nbsp;=&nbsp;
+          <span class="eq-var">r</span> · <span class="eq-var">P</span>(<span class="eq-var">t</span>)
+          · (1 − <span class="eq-var">P</span>/<span class="eq-const">K</span>)
+        </div>
+
+        <div class="eq-box">
+          <span class="eq-title">Solución analítica</span>
+          <span class="eq-var">P</span>(<span class="eq-var">t</span>)
+          &nbsp;=&nbsp;
+          <span class="eq-const">K</span>
+          /
+          (1 + ((<span class="eq-const">K</span> − <span class="eq-var">P₀</span>)/<span class="eq-var">P₀</span>) · e<sup>−<span class="eq-const">r</span>·<span class="eq-var">t</span></sup>)
+        </div>
+
+        <div class="eq-box">
+          <span class="eq-title">Formulación matemática (MathJax)</span>
+          $$\frac{dP}{dt} = rP\!\left(1-\frac{P}{K}\right) \quad \Rightarrow \quad P(t) = \frac{K}{1 + \left(\frac{K-P_0}{P_0}\right)e^{-rt}}$$
+        </div>
+
+        <table class="params-table">
+          <thead><tr><th>Parámetro</th><th>Símbolo</th><th>Descripción</th></tr></thead>
+          <tbody>
+            <tr><td>Capacidad de carga</td><td>K</td><td>Población máxima sostenible</td></tr>
+            <tr><td>Tasa de crecimiento</td><td>r</td><td>Tasa intrínseca de crecimiento</td></tr>
+            <tr><td>Población inicial</td><td>P₀</td><td>Condición inicial</td></tr>
+            <tr><td>Punto de inflexión</td><td>K/2</td><td>Mayor velocidad de crecimiento</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div><!-- /eq-cards -->
+
+    <!-- Método de Euler -->
+    <div class="eq-card" style="margin-bottom:24px;">
+      <h3>Método de Euler — Solución Numérica</h3>
+      <p>El Método de Euler es la técnica numérica más básica para resolver ecuaciones diferenciales ordinarias. Aproxima la solución avanzando paso a paso en el tiempo usando la pendiente actual.</p>
+      <div class="eq-box">
+        <span class="eq-title">Iteración de Euler</span>
+        <span class="eq-var">P</span><sub>n+1</sub>
+        &nbsp;=&nbsp;
+        <span class="eq-var">P</span><sub>n</sub>
+        +&nbsp;<span class="eq-symbol">Δt</span>
+        · f(<span class="eq-var">t</span><sub>n</sub>, <span class="eq-var">P</span><sub>n</sub>)
+      </div>
+      <div class="eq-box" style="margin-top:8px;">
+        <span class="eq-title">Para modelo logístico</span>
+        $$P_{n+1} = P_n + \Delta t \cdot r \cdot P_n\left(1 - \frac{P_n}{K}\right)$$
+      </div>
+      <p style="margin-top:12px; font-size:.82rem; color:var(--text-light);">
+        Con Δt pequeño (p.ej. 0.1 años), el método de Euler converge a la solución exacta. El error global es O(Δt), es decir, de primer orden.
+      </p>
+    </div>
+
+    <!-- Interactive solver -->
+    <div class="solver-card">
+      <h3>🔢 Simulador Interactivo de Ecuaciones</h3>
+      <div class="solver-grid">
+        <div class="form-group">
+          <label for="sol-model">Modelo</label>
+          <select id="sol-model">
+            <option value="malthus">Malthus (Exponencial)</option>
+            <option value="logistic" selected>Logístico (Verhulst)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="sol-p0">Población Inicial P₀</label>
+          <input type="number" id="sol-p0" value="8639369" min="1000" step="10000"/>
+        </div>
+        <div class="form-group">
+          <label for="sol-r">Tasa de crecimiento r (ej. 0.005)</label>
+          <input type="number" id="sol-r" value="0.0058" min="0.0001" max="0.2" step="0.0001"/>
+        </div>
+        <div class="form-group">
+          <label for="sol-K">Capacidad de carga K</label>
+          <input type="number" id="sol-K" value="15000000" min="100000" step="100000"/>
+        </div>
+        <div class="form-group">
+          <label for="sol-t">Tiempo a calcular (años)</label>
+          <input type="number" id="sol-t" value="73" min="1" max="500" step="1"/>
+        </div>
+        <div class="form-group">
+          <label for="sol-dt">Paso Δt (años)</label>
+          <input type="number" id="sol-dt" value="0.5" min="0.01" max="5" step="0.01"/>
+        </div>
+      </div>
+      <button class="btn-solve" id="btn-solve" onclick="runSolver()">⚡ Calcular Solución</button>
+
+      <div class="solution-output" id="solution-output"></div>
+    </div>
+
+  </div><!-- /equations-section -->
+</section>
+
+<!-- ══════════════════════════════════════════════════════════
+     TAB 4: HISTORIA
+══════════════════════════════════════════════════════════════ -->
+<section id="panel-historia" class="tab-panel">
+  <div class="timeline-section">
+    <h2>📜 Historia Demográfica de Bélgica</h2>
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:start;">
+      <div class="timeline">
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-card">
+            <div class="year">1800 — 2.9M habitantes</div>
+            <h4>La Bélgica pre-industrial</h4>
+            <p>País predominantemente agrario. La Revolución Industrial apenas comenzaba en Valonia con el carbón de Lieja y Charleroi.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-card">
+            <div class="year">1830 — Independencia · 3.8M</div>
+            <h4>Nación independiente</h4>
+            <p>Bélgica se independiza de los Países Bajos. La industria siderúrgica y textil impulsa un crecimiento urbano acelerado.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-card">
+            <div class="year">1900 — 6.7M habitantes</div>
+            <h4>Apogeo industrial</h4>
+            <p>Bélgica es una de las naciones más industrializadas del mundo. Alta natalidad y baja mortalidad infantil disparan el crecimiento.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-card">
+            <div class="year">1950 — 8.6M habitantes</div>
+            <h4>Post-guerra y baby boom</h4>
+            <p>Tras la Segunda Guerra Mundial, el baby boom europeo y la reconstrucción económica impulsan un nuevo ciclo de crecimiento.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-card">
+            <div class="year">1990 — 9.97M habitantes</div>
+            <h4>Estabilización y migración</h4>
+            <p>La tasa de natalidad disminuye pero la inmigración sostenida de países del Mediterráneo y del Congo mantiene el crecimiento.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-card">
+            <div class="year">2023 — 11.75M habitantes</div>
+            <h4>Bélgica contemporánea</h4>
+            <p>Capital de la UE y sede de la OTAN. Alta diversidad cultural. El crecimiento sigue siendo positivo (+0.58%/año) principalmente por inmigración.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Infographic side -->
+      <div style="display:flex; flex-direction:column; gap:20px;">
+        <div class="eq-card">
+          <h3 style="font-size:1rem;">🔑 Factores del crecimiento belga</h3>
+          <div style="display:flex; flex-direction:column; gap:12px; margin-top:12px;">
+            <div style="display:flex; align-items:flex-start; gap:12px;">
+              <div style="width:36px; height:36px; background:#e8f0fe; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; flex-shrink:0;">🌍</div>
+              <div>
+                <div style="font-weight:700; font-size:.88rem; color:var(--navy);">Inmigración</div>
+                <div style="font-size:.78rem; color:var(--text-light);">Principal motor desde 1960. Comunidades marroquí, turca y congoleña representan ~15% de la población.</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:flex-start; gap:12px;">
+              <div style="width:36px; height:36px; background:#e8f8f5; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; flex-shrink:0;">🏥</div>
+              <div>
+                <div style="font-weight:700; font-size:.88rem; color:var(--navy);">Mejoras sanitarias</div>
+                <div style="font-size:.78rem; color:var(--text-light);">La esperanza de vida aumentó de 57 años (1900) a 81.4 años (2023), reduciendo la mortalidad general.</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:flex-start; gap:12px;">
+              <div style="width:36px; height:36px; background:#fff8e8; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; flex-shrink:0;">🏗️</div>
+              <div>
+                <div style="font-weight:700; font-size:.88rem; color:var(--navy);">Urbanización</div>
+                <div style="font-size:.78rem; color:var(--text-light);">98% de la población vive en zonas urbanas o periurbanas. Bruselas concentra el 10% del país.</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:flex-start; gap:12px;">
+              <div style="width:36px; height:36px; background:#fde8e8; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; flex-shrink:0;">📉</div>
+              <div>
+                <div style="font-weight:700; font-size:.88rem; color:var(--navy);">Descenso de natalidad</div>
+                <div style="font-size:.78rem; color:var(--text-light);">Tasa de fertilidad de 1.5 hijos/mujer (2023), por debajo del reemplazo generacional (2.1).</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="eq-card">
+          <h3 style="font-size:1rem;">📊 Proyecciones 2030–2050</h3>
+          <p style="font-size:.82rem; color:var(--text-light); margin-bottom:14px;">Según el modelo logístico con K = 14.5M y r = 0.58%/año:</p>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:var(--surface2); border-radius:8px; font-size:.85rem;">
+              <span>2030</span>
+              <span style="font-weight:700; color:var(--accent);">~12.1M</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:var(--surface2); border-radius:8px; font-size:.85rem;">
+              <span>2040</span>
+              <span style="font-weight:700; color:var(--accent);">~12.5M</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:var(--surface2); border-radius:8px; font-size:.85rem;">
+              <span>2050</span>
+              <span style="font-weight:700; color:var(--accent);">~12.8M</span>
+            </div>
+          </div>
+          <p style="font-size:.75rem; color:var(--text-muted); margin-top:10px;">* Proyecciones sujetas a cambios en políticas migratorias y tasas de fertilidad.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ FOOTER ════════════════════════════════════════════════ -->
+<footer>
+  <strong>Bélgica: Crecimiento Poblacional</strong> &nbsp;·&nbsp;
+  Modelos: Malthus (1798) · Verhulst (1838) &nbsp;·&nbsp;
+  Datos: Statbel, World Bank, UN Population Division &nbsp;·&nbsp;
+  Fuentes históricas hasta 2023
+</footer>
+
+<!-- ══ SCRIPTS ═══════════════════════════════════════════════ -->
+<script src="population_data.js"></script>
+<script src="map.js"></script>
+<script src="charts.js"></script>
+<script>
+// ── Tab navigation ────────────────────────────────────────
+function showTab(tabName) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
+  document.getElementById(`panel-${tabName}`).classList.add('active');
+  document.getElementById(`tab-${tabName}`).classList.add('active');
+
+  // Invalidate Leaflet map size after tab reveal
+  if (tabName === 'mapa' && window.leafletMap) {
+    setTimeout(() => leafletMap.invalidateSize(), 120);
+  }
+  // Re-render MathJax when switching to equations tab
+  if (tabName === 'ecuaciones' && window.MathJax) {
+    MathJax.typesetPromise().catch(console.warn);
+  }
+}
+
+// ── Phase model switcher ──────────────────────────────────
+window.currentPhaseModel = 'logistic';
+function switchPhaseModel(model) {
+  window.currentPhaseModel = model;
+  document.getElementById('phase-malthus').classList.toggle('active', model==='malthus');
+  document.getElementById('phase-logistic').classList.toggle('active', model==='logistic');
+  initPhaseChart(selectedCity, model);
+}
+
+// ── National / city chart toggle ─────────────────────────
+function switchToNational() {
+  initAllCharts(null);
+  document.getElementById('btn-national').classList.add('active');
+  document.getElementById('btn-selected-city')?.classList.remove('active');
+  updateStoryBanner(null);
+}
+
+function showSelectedCity() {
+  if (!selectedCity) return;
+  initAllCharts(selectedCity);
+  document.getElementById('btn-national').classList.remove('active');
+  document.getElementById('btn-selected-city')?.classList.add('active');
+  updateStoryBanner(selectedCity);
+}
+
+function updateStoryBanner(cityKey) {
+  const titleEl = document.getElementById('story-title');
+  const descEl  = document.getElementById('story-desc');
+  if (!titleEl || !descEl) return;
+
+  if (!cityKey) {
+    titleEl.textContent = 'Bélgica: de 8.6 millones a más de 12 millones';
+    descEl.textContent  = 'Desde 1950, Bélgica ha experimentado un crecimiento sostenido impulsado por inmigración, mejoras en salud y políticas de natalidad. Selecciona una ciudad en el mapa para comparar su evolución particular.';
+  } else {
+    const city = BELGIUM_DATA.cities[cityKey];
+    const latest = city.population[city.population.length-1];
+    const first  = city.population[0];
+    const pctChg = (((latest-first)/first)*100).toFixed(1);
+    titleEl.textContent = `${city.name}: ${formatPop(first)} → ${formatPop(latest)} (+${pctChg}%)`;
+    descEl.textContent  = `${city.name} (${city.region}) muestra una tasa de crecimiento de ${city.growthRate}%/año con una densidad de ${city.density.toLocaleString()} hab/km². El modelo logístico proyecta estabilización hacia la capacidad de carga estimada.`;
+  }
+}
+
+// ── Interactive solver ────────────────────────────────────
+function runSolver() {
+  const model = document.getElementById('sol-model').value;
+  const P0    = parseFloat(document.getElementById('sol-p0').value);
+  const r     = parseFloat(document.getElementById('sol-r').value);
+  const K     = parseFloat(document.getElementById('sol-K').value);
+  const tMax  = parseFloat(document.getElementById('sol-t').value);
+  const dt    = parseFloat(document.getElementById('sol-dt').value);
+
+  if (isNaN(P0)||isNaN(r)||isNaN(K)||isNaN(tMax)||isNaN(dt)||P0<=0||r<=0||dt<=0||tMax<=0) {
+    alert('Por favor ingresa valores válidos.');
+    return;
+  }
+
+  const { times, pops } = eulerMethod(P0, r, K, tMax, dt, model);
+  const Pfinal = pops[pops.length-1];
+
+  // Analytical solution
+  let Panalyt;
+  if (model === 'malthus') {
+    Panalyt = Math.round(P0 * Math.exp(r * tMax));
+  } else {
+    Panalyt = Math.round(K / (1 + ((K-P0)/P0) * Math.exp(-r*tMax)));
+  }
+
+  const error = Math.abs(Pfinal - Panalyt);
+  const errorPct = ((error/Panalyt)*100).toFixed(4);
+
+  const modelLabel = model === 'malthus' ? 'Malthus (Exponencial)' : 'Logístico (Verhulst)';
+  const eqStr = model === 'malthus'
+    ? `dP/dt = r·P  →  P(t) = P₀·eʳᵗ`
+    : `dP/dt = r·P·(1 - P/K)  →  P(t) = K / (1 + ((K-P₀)/P₀)·e⁻ʳᵗ)`;
+
+  // Sample intermediate values
+  const sampleIndices = [0,
+    Math.floor(times.length*0.1), Math.floor(times.length*0.25),
+    Math.floor(times.length*0.5), Math.floor(times.length*0.75),
+    times.length-1
+  ].filter((v,i,a) => a.indexOf(v)===i);
+
+  const tableRows = sampleIndices.map(i => {
+    const analyt = model==='malthus'
+      ? Math.round(P0*Math.exp(r*times[i]))
+      : Math.round(K/(1+((K-P0)/P0)*Math.exp(-r*times[i])));
+    const err = Math.abs(pops[i]-analyt);
+    return `  t=${times[i].toFixed(1).padStart(6)}: Euler=${formatPop(pops[i]).padStart(8)} | Analítica=${formatPop(analyt).padStart(8)} | Error=${formatPop(err)}`;
+  }).join('\n');
+
+  const out = document.getElementById('solution-output');
+  out.innerHTML = `<span style="color:rgba(255,255,255,.4); font-size:.7rem;">▶ RESULTADO DE SIMULACIÓN</span>
+
+<span style="color:#7dd3fc; font-weight:700;">Modelo:</span> ${modelLabel}
+<span style="color:#7dd3fc;">Ecuación:</span> ${eqStr}
+
+<span style="color:rgba(255,255,255,.5);">─────────────────────────────────────────────────────</span>
+<span style="color:#86efac; font-weight:700;">Parámetros:</span>
+  P₀ (Población inicial) = ${formatPop(Math.round(P0))}
+  r  (Tasa de crec.)     = ${r} /año
+  K  (Cap. de carga)     = ${formatPop(Math.round(K))}
+  t  (Tiempo)            = ${tMax} años
+  Δt (Paso Euler)        = ${dt} años
+  Pasos totales          = ${times.length}
+
+<span style="color:rgba(255,255,255,.5);">─────────────────────────────────────────────────────</span>
+<span style="color:#f9a8d4; font-weight:700;">Solución numérica (Euler):</span>
+  P(${tMax}) ≈ <span style="color:#fff; font-size:1rem; font-weight:700;">${formatPop(Pfinal)}</span>
+
+<span style="color:#f9a8d4; font-weight:700;">Solución analítica exacta:</span>
+  P(${tMax}) = <span style="color:#fff; font-size:1rem; font-weight:700;">${formatPop(Panalyt)}</span>
+
+<span style="color:#fbbf24;">Error absoluto:</span> ${formatPop(error)} | Error relativo: ${errorPct}%
+
+<span style="color:rgba(255,255,255,.5);">─────────────────────────────────────────────────────</span>
+<span style="color:#86efac; font-weight:700;">Tabla comparativa (muestra):</span>
+${tableRows}`;
+
+  out.classList.add('visible');
+  if (window.MathJax) MathJax.typesetPromise().catch(console.warn);
+}
+
+// ── Override selectCity to also update chart tab button ──
+const _origSelectCity = selectCity;
+window.selectCity = function(cityKey) {
+  _origSelectCity(cityKey);
+  const btn = document.getElementById('btn-selected-city');
+  if (btn) {
+    if (cityKey) {
+      btn.style.display = 'inline-block';
+      btn.textContent   = `🏙️ ${BELGIUM_DATA.cities[cityKey].name}`;
+    } else {
+      btn.style.display = 'none';
+    }
+  }
+  updateStoryBanner(cityKey);
+};
+
+// ── Init ──────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  buildBelgiumMap();
+  initAllCharts(null);
+
+  // Animate stat counter
+  const statEl = document.getElementById('stat-pop');
+  let val = 0;
+  const target = 11754004;
+  const duration = 1600;
+  const step = target / (duration / 16);
+  const counter = setInterval(() => {
+    val = Math.min(val + step, target);
+    statEl.textContent = (val/1e6).toFixed(2) + 'M';
+    if (val >= target) clearInterval(counter);
+  }, 16);
+});
+</script>
+</body>
+</html>
